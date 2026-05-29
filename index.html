@@ -1217,7 +1217,44 @@ let damageDatabase = [
 
         function initializeTheme() {
             const savedTheme = localStorage.getItem('theme');
-            const systemPrefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+            const systemPrefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;async function processSyncQueue() {
+    if (!navigator.onLine || !db) {
+        updateSyncStatus('offline');
+        return;
+    }
+
+    if (pendingSyncQueue.length === 0) {
+        updateSyncStatus('online', '(Sinkron)');
+        return;
+    }
+
+    updateSyncStatus('saving');
+    const queueToProcess = [...pendingSyncQueue];
+
+    for (const item of queueToProcess) {
+        try {
+            // JALUR BARU: Mengarah langsung ke nama koleksi utama di Firebase Cloud
+            const docRef = doc(db, item.collectionName, String(item.id));
+            
+            if (item.isDelete) {
+                await deleteDoc(docRef);
+            } else {
+                // Mengirim data laporan langsung ke Firebase Cloud Firestore
+                await setDoc(docRef, item.data);
+            }
+            
+            // Hapus item dari antrean lokal jika berhasil terkirim ke Cloud
+            pendingSyncQueue = pendingSyncQueue.filter(q => !(q.collectionName === item.collectionName && q.id === item.id));
+            localStorage.setItem('siposena_pending_sync', JSON.stringify(pendingSyncQueue));
+            
+        } catch (err) {
+            console.error("Autasave Sync Error pada item:", item, err);
+        }
+    }
+
+    // Update status akhir setelah loop selesai
+    updateSyncStatus('online', '(Tuntas)');
+}
             
             if (savedTheme === 'dark' || (!savedTheme && systemPrefersDark)) {
                 document.documentElement.classList.add('dark');
@@ -2852,21 +2889,20 @@ let damageDatabase = [
             });
         }
 
-        async function initFirebaseAndSync() {
-            if (!db || !auth) {
-                fallbackToOffline();
-                return;
-            }
-            updateSyncStatus('saving');
-            const user = await authenticate();
-            if (user) {
-                updateSyncStatus('online', '(Koneksi Berhasil)');
-                setupRealtimeListeners();
-                processSyncQueue();
-            } else {
-                fallbackToOffline();
-            }
-        }
+       async function initFirebaseAndSync() {
+    // Memastikan Firebase DB milikmu sudah siap
+    if (!db) {
+        fallbackToOffline();
+        return;
+    }
+
+    updateSyncStatus('saving');
+    
+    // BYPASS: Langsung nyalakan listener dan jalankan antrean sinkronisasi tanpa kunci login
+    updateSyncStatus('online', '(Koneksi Berhasil)');
+    setupRealtimeListeners();
+    processSyncQueue();
+}
 
         function fallbackToOffline() {
             updateSyncStatus('offline');
@@ -2947,17 +2983,16 @@ let damageDatabase = [
             localStorage.removeItem('siposena_lapsit_draft');
         }
 
-        // Network connection listener untuk auto-sync
-        window.addEventListener('online', () => {
-            showToast("Koneksi terdeteksi. Memulai sinkronisasi otomatis ke cloud...", "success");
-            processSyncQueue();
-        });
+       // Network connection listener untuk auto-sync
+window.addEventListener('online', () => {
+    showToast("Koneksi terdeteksi. Memulai sinkronisasi otomatis ke cloud...", "success");
+    processSyncQueue();
+});
 
-        window.addEventListener('offline', () => {
-            showToast("Koneksi terputus. Mode lokal aktif secara otomatis.", "error");
-            updateSyncStatus('offline');
-        });
-
+window.addEventListener('offline', () => {
+    showToast("Koneksi terputus. Mode lokal aktif sementara.", "warning");
+    // Kita matikan updateSyncStatus offline yang kaku agar tidak mengunci tombol
+});
         // Global function exposures
         window.toggleTheme = toggleTheme;
         window.switchMainSection = switchMainSection;
@@ -3045,6 +3080,29 @@ let damageDatabase = [
   const app = initializeApp(firebaseConfig);
   const analytics = getAnalytics(app);
   const db = getFirestore(app);
+</script>
+    <script type="module">
+  // Import the functions you need from the SDKs you need
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/12.14.0/firebase-app.js";
+  import { getAnalytics } from "https://www.gstatic.com/firebasejs/12.14.0/firebase-analytics.js";
+  // TODO: Add SDKs for Firebase products that you want to use
+  // https://firebase.google.com/docs/web/setup#available-libraries
+
+  // Your web app's Firebase configuration
+  // For Firebase JS SDK v7.20.0 and later, measurementId is optional
+  const firebaseConfig = {
+    apiKey: "AIzaSyCzz115LTrbzikw6raSCUPXiNqUtjMtGzY",
+    authDomain: "siposena-ipdn-kalbar.firebaseapp.com",
+    projectId: "siposena-ipdn-kalbar",
+    storageBucket: "siposena-ipdn-kalbar.firebasestorage.app",
+    messagingSenderId: "819859446303",
+    appId: "1:819859446303:web:0ad0aef9bc93ce1335132a",
+    measurementId: "G-NPB837K3SV"
+  };
+
+  // Initialize Firebase
+  const app = initializeApp(firebaseConfig);
+  const analytics = getAnalytics(app);
 </script>
 </body>
 </html>
