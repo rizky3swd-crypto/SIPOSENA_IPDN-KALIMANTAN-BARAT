@@ -1001,7 +1001,7 @@
         import { getFirestore, doc, setDoc, deleteDoc, onSnapshot, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
         // Memuat database utama dari local storage terlebih dahulu agar instan & offline-proof
-        let lapsitDatabase = JSON.parse(localStorage.getItem('siposena_reports')) || [
+        let lapsitDatabase = [
             {
                 id: 1,
                 date: "2026-02-15",
@@ -1032,11 +1032,45 @@
                 image: "https://images.unsplash.com/photo-1584515901807-4225ad750034?auto=format&fit=crop&q=80&w=800"
             }
         ];
+// 1. Impor fungsi yang dibutuhkan dari Firebase Firestore
+import { collection, getDocs } from "https://www.gstatic.com/firebasejs/12.14.0/firebase-firestore.js";
 
-        let damageDatabase = JSON.parse(localStorage.getItem('siposena_damage_reports')) || [
-            {
-                id: 1,
-                date: "2026-02-18",
+// 2. Buat array untuk menampung data (isinya data bawaan lama kamu sebagai cadangan)
+let damageDatabase = [
+    {
+        id: 1,
+        date: "2026-02-18",
+        wisma: "Wisma Nusantara 1 atas Blok C",
+        reporter: "Praja Pratama Fauzi",
+        details: "Keran air pada kamar mandi nomor 3 patah total, air mengalir terus menerus mengakibatkan pemborosan air.",
+        status: "Belum Diperbaiki",
+        repairer: ""
+    }
+];
+
+// 3. Fungsi untuk mengambil data tambahan langsung dari Cloud Firestore
+async function ambilDataFirestore() {
+    try {
+        const querySnapshot = await getDocs(collection(db, "siposena_damage_reports"));
+        querySnapshot.forEach((doc) => {
+            // Memasukkan data dari online ke dalam aplikasi
+            damageDatabase.push({ id_firebase: doc.id, ...doc.data() });
+        });
+        console.log("Data Firestore berhasil dimuat!");
+        
+        // JIKA ada fungsi untuk menggambar ulang tabel di aplikasimu, panggil di sini
+        
+    } catch (error) {
+        console.error("Gagal mengambil data dari Firebase:", error);
+    }
+}
+// 4. Jalankan fungsi pengambilan data saat halaman dibuka
+ambilDataFirestore();
+
+let damageDatabase = [
+    {
+        id: 1,
+        date: "2026-02-18",
                 wisma: "Wisma Nusantara 1 atas Blok C",
                 reporter: "Praja Pratama Fauzi",
                 details: "Keran air pada kamar mandi nomor 3 patah total, air mengalir terus menerus mengakibatkan pemborosan air.",
@@ -1155,14 +1189,17 @@
             updateSyncStatus('saving');
             const queueToProcess = [...pendingSyncQueue];
             
-            for (const item of queueToProcess) {
-                try {
-                    const docRef = doc(db, 'artifacts', appId, 'public', 'data', item.collectionName, String(item.id));
-                    if (item.isDelete) {
-                        await deleteDoc(docRef);
-                    } else {
-                        await setDoc(docRef, item.data);
-                    }
+           for (const item of queueToProcess) {
+    try {
+        // JALUR BARU: Data langsung dimasukkan ke koleksi utama sesuai namanya
+        const docRef = doc(db, item.collectionName, String(item.id));
+        
+        if (item.isDelete) {
+            await deleteDoc(docRef);
+        } else {
+            // Mengirim data laporan langsung ke Firebase Cloud Firestore
+            await setDoc(docRef, item.data);
+        }
                     // Hapus item dari antrean jika berhasil dikirim
                     pendingSyncQueue = pendingSyncQueue.filter(q => !(q.collectionName === item.collectionName && q.id === item.id));
                     localStorage.setItem('siposena_pending_sync', JSON.stringify(pendingSyncQueue));
